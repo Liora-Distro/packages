@@ -4,9 +4,11 @@
 # 2026-10-29); GitHub publishes no checksum for tag archives, so only HTTPS
 # from GitHub vouches for the download.
 #
-# With Liora's defaults (liora-defaults.py): sharing off until turned on, and
-# on Wayland the screen recorded through the desktop's portal instead of KMS
-# capture, which made windows flicker on KDE Plasma.
+# With Liora's defaults (liora-defaults.py): sharing off until turned on, on
+# Wayland the screen recorded through the desktop's portal instead of KMS
+# capture, which made windows flicker on KDE Plasma, and Vice's icon in the
+# system tray from login (liora_tray.py, vice-tray.desktop: the recorder
+# started as a service, but nothing started the app the icon belonged to).
 
 # The newest official release, found by upstream.sh: build.sh rebuilds it
 # when a new release comes out, so installed computers get it with their next
@@ -36,8 +38,12 @@ makedepends=(python-build python-installer python-setuptools python-wheel)
 # Pure Python: nothing to strip.
 options=(!strip !debug)
 source=("Vice-$pkgver.tar.gz::$_url"
-        liora-defaults.py)
+        liora-defaults.py
+        liora_tray.py
+        vice-tray.desktop)
 sha256sums=("$_sha256"
+            SKIP
+            SKIP
             SKIP)
 
 build() {
@@ -54,5 +60,11 @@ package() {
 	# computer gets access to input devices.
 	install -Dm644 packaging/vice.rules "$pkgdir/usr/lib/udev/rules.d/70-vice-input.rules"
 	install -Dm644 packaging/vice.service "$pkgdir/usr/lib/systemd/user/vice.service"
-	python "$srcdir/liora-defaults.py" "$(dirname "$(find "$pkgdir" -path '*/site-packages/vice/config.py' -print -quit)")"
+	install -Dm644 "$srcdir/vice-tray.desktop" "$pkgdir/etc/xdg/autostart/vice-tray.desktop"
+	local vice
+	vice="$(dirname "$(find "$pkgdir" -path '*/site-packages/vice/config.py' -print -quit)")"
+	python "$srcdir/liora-defaults.py" "$vice"
+	# The changed and added modules compiled again, like the rest.
+	python -m compileall -q -f -d "${vice#"$pkgdir"}" "$vice"
+	python -O -m compileall -q -f -d "${vice#"$pkgdir"}" "$vice"
 }
