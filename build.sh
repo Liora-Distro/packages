@@ -17,7 +17,7 @@ here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo=liora-secureboot
 tag=repo
 # Shown by pacman -Qi instead of "Unknown Packager".
-export PACKAGER="Liora Linux <https://github.com/DenkiKun/liora-secureboot>"
+export PACKAGER="Liora Linux <https://github.com/Liora-Distro/packages>"
 out="$here/out"
 work="$(mktemp -d /tmp/liora-sb.XXXXXX)"
 trap 'rm -rf "$work"' EXIT

@@ -1,6 +1,8 @@
-# Liora Secure Boot
+# Liora Linux packages
 
-Secure Boot for [Liora Linux](https://github.com/DenkiKun), an Arch Linux based distribution: the pieces of the boot chain that must be signed, signed with Liora's key, and published as a pacman repository that updates itself.
+The pacman repository of [Liora Linux](https://github.com/Liora-Distro), an Arch Linux based distribution: the pieces of the boot chain that must be signed for Secure Boot, signed with Liora's key, Liora's own packages, and a few apps from their publishers' releases, published as a pacman repository that updates itself. Every package is signed with Liora's package key, and Liora computers accept only packages signed with it.
+
+Until 2026-12-08 this was `DenkiKun/liora-secureboot`; GitHub redirects the old address, and the repository section in `pacman.conf` is still called `[liora-secureboot]`.
 
 | Package | What it is |
 |---|---|
@@ -32,7 +34,7 @@ Liora's installer sets this up. By hand, on an Arch-based system with GRUB:
 ```sh
 sudo pacman-key --add liora-packages.asc
 sudo pacman-key --lsign-key 58AEC268281DB41338EF63B9D0A79680FBA67C8A
-printf '\n[liora-secureboot]\nServer = https://github.com/DenkiKun/liora-secureboot/releases/download/repo\n' | sudo tee -a /etc/pacman.conf
+printf '\n[liora-secureboot]\nServer = https://github.com/Liora-Distro/packages/releases/download/repo\n' | sudo tee -a /etc/pacman.conf
 sudo pacman -Sy linux-liora liora-secureboot     # and nvidia-open-liora with an NVIDIA card
 sudo liora-secureboot install
 ```
