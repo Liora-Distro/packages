@@ -35,7 +35,11 @@ supported_nvidia_card() {
     return 1
 }
 
-# Vulkan drivers for the cards that aren't NVIDIA's (AMD, Intel).
+# The drivers of the cards that aren't NVIDIA's (AMD, Intel): Vulkan, and for
+# Intel its video decoding and encoding (VA-API, Quick Sync), which isn't in
+# Mesa as AMD's is: without it, on laptops with Intel and NVIDIA graphics,
+# videos and screen recording fell back to the processor or woke the NVIDIA
+# card. The packages of the installer's Intel choice.
 other_card_packages() {
     local dev vendor lib32=0
     pacman -Q lib32-mesa >/dev/null 2>&1 && lib32=1
@@ -44,7 +48,10 @@ other_card_packages() {
         vendor="$(<"$dev/vendor")"
         case $vendor in
         0x1002) echo vulkan-radeon; (( lib32 )) && echo lib32-vulkan-radeon ;;
-        0x8086) echo vulkan-intel; (( lib32 )) && echo lib32-vulkan-intel ;;
+        0x8086)
+            printf '%s\n' vulkan-intel intel-media-driver libva-intel-driver vpl-gpu-rt libvpl
+            (( lib32 )) && echo lib32-vulkan-intel
+            ;;
         *) continue ;;
         esac
         echo nvidia-prime
