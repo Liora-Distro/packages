@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Vice
+Comment=Vice in the system tray, ready to open
+Exec=vice-app --tray
+Icon=vice
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

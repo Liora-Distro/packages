@@ -10,12 +10,14 @@
   The portal asks once which screen to record; the choice is remembered
   (-restore-portal-session). A display picked in Vice's settings, or a "-w"
   in recording.gsr_args, still wins.
-
-Only defaults change: a config.toml the person already has is kept.
-
-    python liora-defaults.py <path to the installed vice package directory>
+- Vice's icon in the system tray from login (2026-12-08, liora_tray.py):
+  the recorder starts at login as a service, but the tray icon belonged to
+  Vice's app, which nothing started. "vice-app --tray" (run at login by
+  /etc/xdg/autostart/vice-tray.desktop) now shows the icon alone, without
+  the app's window and its browser engine; the icon opens the window.
 """
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -74,3 +76,33 @@ for old, new in patches:
         fail(f"in recorder.py: {old.strip().splitlines()[0]!r}")
     text = text.replace(old, new)
 recorder.write_text(text)
+
+# Vice's icon in the system tray from login.
+shutil.copy(Path(__file__).with_name("liora_tray.py"), package / "liora_tray.py")
+app = package / "app.py"
+text = app.read_text()
+old = ("    normalize_runtime_environment()\n"
+       "    _setup_logging(debug=debug)\n")
+new = old + ("\n"
+             "    # Liora: at login (vice-app --tray), the tray icon alone, without the\n"
+             "    # window and its browser engine; the icon opens the window.\n"
+             "    if \"--tray\" in sys.argv[1:]:\n"
+             "        from .liora_tray import run as liora_tray\n"
+             "        sys.exit(liora_tray(log))\n")
+if text.count(old) != 1:
+    fail("in app.py: main()'s logging setup")
+app.write_text(text.replace(old, new))
+tray = package / "tray.py"
+text = tray.read_text()
+old = ("        except ImportError:\n"
+       "            self._log.debug(\"Qt tray integration unavailable on this webview backend\")\n"
+       "            return\n")
+new = old + ("\n"
+             "        # Liora: the login's tray icon (liora_tray) is up; no second one.\n"
+             "        from .liora_tray import running as liora_tray_running\n"
+             "        if liora_tray_running():\n"
+             "            self._log.info(\"Liora's Vice tray icon is up; this window adds none\")\n"
+             "            return\n")
+if text.count(old) != 1:
+    fail("in tray.py: the Qt import check in _before_show")
+tray.write_text(text.replace(old, new))

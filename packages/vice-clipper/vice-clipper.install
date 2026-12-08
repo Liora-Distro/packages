@@ -7,4 +7,5 @@ post_install() {
 post_upgrade() {
 	echo ':: Vice records with the new version from the next login (or when Vice is reopened).'
 	echo ':: On Wayland it records through the desktop portal: the first time, choose the screen to record.'
+	echo ':: Vice shows its icon in the system tray from the next login.'
 }
