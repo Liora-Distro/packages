@@ -23,7 +23,11 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    container: archlinux:latest
+    # Arch's official image from GitHub's own registry (the same image as on
+    # Docker Hub, from gitlab.archlinux.org/archlinux/archlinux-docker): on
+    # 2026-12-16 Docker Hub refused the anonymous pull ("authentication
+    # required") three times and the run failed.
+    container: ghcr.io/archlinux/archlinux:latest
     steps:
       # Without git in the container, checkout downloads the files only, with
       # no history to count.
