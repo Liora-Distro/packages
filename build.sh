@@ -2,9 +2,10 @@
 # Builds Liora's Secure Boot packages from Arch Linux's current kernel and
 # NVIDIA modules, signs them with Liora's keys, and with PUBLISH=1 publishes
 # them as a pacman repository: the assets of this GitHub repository's "repo"
-# release. Also Waywallen (live wallpapers) and its plugins, and Vice (game
-# clips), from their publishers' newest releases (upstream.sh), so installed
-# computers get each new version with their next update. GitHub Actions runs it every hour
+# release. Also Waywallen (live wallpapers) and its plugins, Vice (game
+# clips), Brave Origin (Liora's default browser) and VSCodium, from their
+# publishers' newest releases (upstream.sh), so installed computers get each
+# new version with their next update. GitHub Actions runs it every hour
 # (.github/workflows/build.yml); it does nothing when nothing new came out.
 #
 # Runs as root in an Arch Linux container. Needs:
@@ -60,35 +61,54 @@ if [[ "$(modules_dir "$nvidia_pkg")" != "$(modules_dir "$linux_pkg")" ]]; then
     exit 0
 fi
 
-# The newest releases of Waywallen and its plugins, and of Vice:
-# "<version> <url> <sha256>" each. When one cannot be found (its publisher
-# renamed the file, 2026-11-25), that package stays at the version already
-# published and everything else is still built and published: the kernel and
-# NVIDIA modules must not wait for it. The run then fails at the end, and
-# keeps failing every hour (state.txt is not updated) until upstream.sh is fixed.
-upstream_packages=(waywallen-bin plasma-wallpaper-waywallen gnome-shell-extension-waywallen waywallen-open-wallpaper-engine vice-clipper)
+# What the last run published: "name=version" pairs (state.txt).
+published_state=
+if [[ ${PUBLISH:-} == 1 ]]; then
+    published_state="$(gh release download "$tag" --repo "${GITHUB_REPOSITORY:?}" --pattern state.txt --output - 2>/dev/null || true)"
+fi
+published_version() { tr ' ' '\n' <<<"$published_state" | awk -F= -v name="$1" '$1 == name { print $2; exit }'; }
+
+# The newest releases of Waywallen and its plugins, Vice, Brave Origin and
+# VSCodium: "<version> <url> <sha256>" each. A package whose release cannot
+# be used stays at the version already published, and everything else is
+# still built and published (the kernel and NVIDIA modules must not wait for
+# it):
+# - waiting: the release is new and its file is not uploaded yet (upstream.sh
+#   exits with 3). Nothing is wrong: the next hourly run tries again.
+# - missing: anything else (its publisher renamed the file, 2026-11-25). The
+#   run fails at the end, and keeps failing every hour (state.txt is not
+#   updated) until upstream.sh is fixed.
+upstream_packages=(waywallen-bin plasma-wallpaper-waywallen gnome-shell-extension-waywallen waywallen-open-wallpaper-engine vice-clipper
+                   brave-origin-bin vscodium-bin)
 declare -A upstream
 upstream_state=
 missing=()
+waiting=()
 for name in "${upstream_packages[@]}"; do
-    if upstream[$name]="$(bash "$here/upstream.sh" "$name")"; then
+    status=0
+    upstream[$name]="$(bash "$here/upstream.sh" "$name")" || status=$?
+    if (( status == 0 )); then
         upstream_state+=" $name=${upstream[$name]%% *}"
+    elif (( status == 3 )); then
+        printf '%s: the newest release does not have its file yet; keeping the published version\n' "$name"
+        waiting+=("$name")
+        # As published, so that this alone does not rebuild everything.
+        version="$(published_version "$name")"
+        upstream_state+=" $name=${version:-?}"
     else
         printf '::error::%s: newest release not found by upstream.sh; keeping the published version\n' "$name"
         missing+=("$name")
         upstream_state+=" $name=?"
     fi
 done
-is_missing() { [[ " ${missing[*]} " == *" $1 "* ]]; }
+# Not built in this run: the published package is kept.
+is_missing() { [[ " ${missing[*]} ${waiting[*]} " == *" $1 "* ]]; }
 
 recipes="$(cd "$here" && find build.sh upstream.sh keys packages prebuilt -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)"
 state="linux=$kernel nvidia-open=$nvidia $(pacman -Q grub | tr ' ' '=') liora-secureboot-rel=$recipe_rel liora-drivers-rel=$drivers_rel$upstream_state recipes=$recipes"
-if [[ ${PUBLISH:-} == 1 ]]; then
-    published="$(gh release download "$tag" --repo "${GITHUB_REPOSITORY:?}" --pattern state.txt --output - 2>/dev/null || true)"
-    if [[ $state == "$published" ]]; then
-        printf 'Up to date: %s\n' "$state"
-        exit 0
-    fi
+if [[ ${PUBLISH:-} == 1 && $state == "$published_state" ]]; then
+    printf 'Up to date: %s\n' "$state"
+    exit 0
 fi
 printf 'Building: %s\n' "$state"
 
@@ -110,7 +130,14 @@ build() {
     runuser -u builder -- env PACKAGER="$PACKAGER" LIORA_UPSTREAM="${upstream[$name]:-}" LIORA_SB_KEY_FILE="$LIORA_SB_KEY_FILE" LIORA_SB_CERT="$LIORA_SB_CERT" \
         LIORA_KERNEL="$kernel" LIORA_RECIPE_REL="$rel" LIORA_SIGN_FILE="$(ls /usr/lib/modules/*/build/scripts/sign-file | head -n 1)" \
         bash -c "cd '$dir' && makepkg --nodeps --noconfirm --noprogressbar" >/dev/null
-    cp "$dir/$name"-[0-9]*.pkg.tar.zst "$out/"
+    # Published without the epoch in the file's name ("name-1:2.3-1-…"):
+    # GitHub renames release files that have a colon, and pacman would then
+    # ask for a file that is not there. The version inside the package, which
+    # is the one pacman compares, keeps it.
+    local package
+    for package in "$dir/$name"-[0-9]*.pkg.tar.zst; do
+        cp "$package" "$out/$(basename "$package" | sed -E "s/^($name-)[0-9]+:/\\1/")"
+    done
 }
 
 rm -rf "$out"
@@ -133,14 +160,15 @@ cp "$here"/prebuilt/*.pkg.tar.zst "$out/"
 published=()
 if [[ ${PUBLISH:-} == 1 ]]; then
     mapfile -t assets < <(gh release view "$tag" --repo "${GITHUB_REPOSITORY:?}" --json assets --jq '.assets[].name' 2>/dev/null || true)
-    # A package whose newest release was not found: the newest one published
-    # (the loop below downloads it with its signature and keeps it as it is).
-    for name in "${missing[@]}"; do
+    # A package not built in this run (its newest release was not found, or
+    # does not have its file yet): the newest one published (the loop below
+    # downloads it with its signature and keeps it as it is).
+    for name in "${missing[@]}" "${waiting[@]}"; do
         file="$(printf '%s\n' "${assets[@]}" | grep -E "^$name-[0-9][^-]*-[0-9]+-[a-z0-9_]+\.pkg\.tar\.zst\$" | sort -V | tail -n 1 || true)"
         if [[ -n $file ]] && printf '%s\n' "${assets[@]}" | grep -qxF "$file.sig"; then
             touch "$out/$file"
         else
-            printf '::error::%s: not published yet either; left out of the repository\n' "$name"
+            printf '::warning::%s: not published yet either; left out of the repository\n' "$name"
         fi
     done
     for package in "$out"/*.pkg.tar.zst; do

@@ -9,6 +9,11 @@ on:
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish the result. Off: build and sign only, to try a branch without changing the repository.'
+        type: boolean
+        default: true
   push:
     branches: [main]
 
@@ -42,7 +47,8 @@ jobs:
       - name: Build, sign and publish
         run: bash build.sh
         env:
-          PUBLISH: 1
+          # Always, except a manual run that asks for a trial.
+          PUBLISH: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && '1' || '0' }}
           LIORA_SB_KEY: ${{ secrets.LIORA_SB_KEY }}
           LIORA_GPG_KEY: ${{ secrets.LIORA_GPG_KEY }}
           GH_TOKEN: ${{ github.token }}

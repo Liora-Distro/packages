@@ -1,0 +1,64 @@
+# Brave Origin, Liora's default browser (MPL-2.0), from Brave's official
+# release: the recipe Brave itself maintains on the AUR (brave-origin-bin,
+# aur-release@brave.com), with the same name, files and epoch, so this
+# package updates the one the Liora ISO installs.
+#
+# Until 2026-12-29 only the ISO had it: no repository on an installed
+# computer did, so the browser, the program most exposed to the internet,
+# stayed for good at the version of the ISO.
+
+# The newest official release, found by upstream.sh (with the SHA-256 GitHub
+# recorded for the file): build.sh rebuilds it when a new release comes out,
+# so installed computers get it with their next update. LIORA_UPSTREAM is
+# "<version> <url> <sha256>".
+read -r _version _url _sha256 <<<"${LIORA_UPSTREAM:?build it through build.sh or LioraLinux/scripts/build-local-repo.sh}"
+
+pkgname=brave-origin-bin
+pkgver=$_version
+# build.sh counts the commits that changed this recipe.
+pkgrel=${LIORA_RECIPE_REL:-1}
+# As on the AUR: without it, the package the ISO installed (1:…) would count
+# as newer than any release. build.sh leaves it out of the published file's
+# name (GitHub renames release files that have a colon).
+epoch=1
+pkgdesc='The minimalist browser from the makers of Brave (official binary release)'
+arch=(x86_64)
+url='https://brave.com/origin/download'
+license=(MPL-2.0)
+depends=(alsa-lib gtk3 libxss nss ttf-font)
+optdepends=('cups: printer support'
+            'libnotify: native notifications')
+provides=(brave-origin)
+conflicts=(brave-origin)
+options=(!strip !debug)
+_zip="brave-origin-${pkgver}-linux-amd64.zip"
+source=("$_zip::$_url"
+        brave-origin-bin.sh
+        brave-origin.desktop)
+noextract=("$_zip")
+sha256sums=("$_sha256"
+            '5ff70ee473f35c2fc7642c422c8abe20aaac0d7cc30a3292744eb9fbeafba1bd'
+            'c70bc71c696b6764247070375ae111bd76c8bad9c7bda4d46e03975b95571a8a')
+
+prepare() {
+	rm -rf brave
+	mkdir brave
+	bsdtar -xf "$_zip" -C brave
+	chmod +x brave/brave
+}
+
+package() {
+	install -dm755 "$pkgdir/opt"
+	cp -a brave "$pkgdir/opt/$pkgname"
+	# Chromium's sandbox helper: setuid root, as in every Chromium package.
+	chmod 4755 "$pkgdir/opt/$pkgname/chrome-sandbox"
+	# Reads the account's flags from ~/.config/brave-origin-flags.conf.
+	install -Dm755 brave-origin-bin.sh "$pkgdir/usr/bin/brave-origin"
+	install -Dm644 brave-origin.desktop -t "$pkgdir/usr/share/applications"
+	install -Dm644 brave/LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+	local size
+	for size in 16 24 32 48 64 128 256; do
+		install -Dm644 "brave/product_logo_$size.png" \
+			"$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/brave-origin.png"
+	done
+}
