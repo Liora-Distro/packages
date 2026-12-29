@@ -1,0 +1,71 @@
+# VSCodium (MIT): VS Code built by the VSCodium project without Microsoft's
+# branding, telemetry and licence, from its official release. The same name
+# and files as the AUR package vscodium-bin (whose launcher, menu entries and
+# icon these are), so this package updates the one the Liora ISO installs.
+# Left out: the AUR package's install script, which only printed a note.
+#
+# Until 2026-12-29 only the ISO had it: no repository on an installed
+# computer did, so it stayed for good at the version of the ISO.
+
+# The newest official release, found by upstream.sh (with the SHA-256 GitHub
+# recorded for the file): build.sh rebuilds it when a new release comes out,
+# so installed computers get it with their next update. LIORA_UPSTREAM is
+# "<version> <url> <sha256>".
+read -r _version _url _sha256 <<<"${LIORA_UPSTREAM:?build it through build.sh or LioraLinux/scripts/build-local-repo.sh}"
+
+pkgname=vscodium-bin
+pkgver=$_version
+# build.sh counts the commits that changed this recipe.
+pkgrel=${LIORA_RECIPE_REL:-1}
+pkgdesc='VS Code without Microsoft branding, telemetry and licensing (official binary release)'
+arch=(x86_64)
+url='https://github.com/VSCodium/vscodium'
+license=(MIT)
+depends=(alsa-lib bash cairo fontconfig gcc-libs glibc gtk3 libnotify libxss libxtst nss python)
+optdepends=('gvfs: move to trash'
+            'libdbusmenu-glib: KDE global menu')
+provides=(vscode codium vscodium)
+conflicts=(vscodium)
+options=(!emptydirs !strip !debug)
+_tarball="VSCodium-linux-x64-${pkgver}.tar.gz"
+source=("$_tarball::$_url"
+        vscodium-bin.sh
+        vscodium-bin.desktop
+        vscodium-bin-url-handler.desktop
+        code.svg
+        LICENSE)
+noextract=("$_tarball")
+sha256sums=("$_sha256"
+            '73d4cfae90bc64e37c6471e60c3c5c881c78ae7126ebac83eb9d5bb9d721a1d8'
+            '3a5bc109974fcf408855c13965f6d6be0997655c5b359de0bfd19a678c00844e'
+            '121f2db8a65cfc74c10d3e7c3135b62b66297cf27f8f7f00c3ad29d412e968b7'
+            'e622e6bdb70b0cfec57ad9df8717ea023b87e5e215003119b5a1a4d059fcd347'
+            '2fa3f8948a0a17ea30b62845caf1ee8aae8b55b5417273920ca2df2642209e0e')
+
+prepare() {
+	# The release has no folder of its own.
+	rm -rf vscodium
+	mkdir vscodium
+	bsdtar -xf "$_tarball" -C vscodium
+}
+
+package() {
+	install -dm755 "$pkgdir/opt"
+	cp -a vscodium "$pkgdir/opt/$pkgname"
+	# Electron's sandbox helper: setuid root, as in every Electron package.
+	chmod 4755 "$pkgdir/opt/$pkgname/chrome-sandbox"
+
+	# codium reads the account's flags from ~/.config/codium-flags.conf.
+	install -Dm755 vscodium-bin.sh "$pkgdir/usr/bin/codium"
+	ln -s "/opt/$pkgname/bin/codium" "$pkgdir/usr/bin/vscodium"
+
+	install -Dm644 vscodium-bin.desktop "$pkgdir/usr/share/applications/codium.desktop"
+	install -Dm644 vscodium-bin-url-handler.desktop "$pkgdir/usr/share/applications/codium-url-handler.desktop"
+	install -Dm644 vscodium/resources/app/resources/linux/code.png "$pkgdir/usr/share/pixmaps/vscodium.png"
+	install -Dm644 code.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/vscodium.svg"
+	install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+
+	install -dm755 "$pkgdir/usr/share/zsh/site-functions" "$pkgdir/usr/share/bash-completion/completions"
+	ln -s "/opt/$pkgname/resources/completions/zsh/_codium" "$pkgdir/usr/share/zsh/site-functions/_codium"
+	ln -s "/opt/$pkgname/resources/completions/bash/codium" "$pkgdir/usr/share/bash-completion/completions/codium"
+}
